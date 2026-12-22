@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/DebPaine/nats-lab/internal/broker"
-	"github.com/DebPaine/nats-lab/internal/ingester"
+	"github.com/DebPaine/nexus/internal/broker"
+	"github.com/DebPaine/nexus/internal/ingester"
 )
 
 func main() {
