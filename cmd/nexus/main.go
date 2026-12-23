@@ -3,19 +3,35 @@ package main
 import (
 	"context"
 	"fmt"
-	"time"
+	"log"
 
 	"github.com/DebPaine/nexus/internal/broker"
 	"github.com/DebPaine/nexus/internal/ingester"
+	"github.com/nats-io/nats.go"
+	"golang.org/x/sync/errgroup"
 )
 
+// Start Nats, Ingester, Enricher, and Exporter
 func main() {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	g, ctx := errgroup.WithContext(context.Background())
 
-	go broker.StartNats(ctx)
-	time.Sleep(1 * time.Second)
-	go ingester.StartIngester()
-	time.Sleep(1 * time.Second)
-	fmt.Println("started")
+	natsBroker, err := broker.NewNatsBroker(nats.DefaultURL)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer natsBroker.Close()
+
+	g.Go(func() error {
+		return ingester.StartIngester(ctx, natsBroker)
+	})
+
+	//g.Go(func() error {
+	//	return enricher.StartEnricher(ctx)
+	//})
+
+	if err := g.Wait(); err != nil {
+		log.Fatal(err)
+	}
+
+	fmt.Println("Nexus started")
 }
