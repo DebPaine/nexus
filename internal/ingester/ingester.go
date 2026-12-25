@@ -4,12 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
+	"fmt"
 	"log"
 	"net/http"
 	"time"
 
 	"github.com/DebPaine/nexus/internal/broker"
+	"github.com/DebPaine/nexus/internal/event"
 )
 
 const RawEventSubject = "events.raw"
@@ -33,8 +34,7 @@ func StartIngester(ctx context.Context, nb *broker.NatsBroker) error {
 
 	select {
 	case err := <-errChan:
-		log.Println("Error starting Ingester:", err)
-		return err
+		return fmt.Errorf("ingester exited with error: %w", err)
 	case <-ctx.Done():
 		log.Println("Shutting down Ingester...")
 		// Wait for max 5 seconds to drain the server connections then shutdown
@@ -56,25 +56,29 @@ func makeEventHandler(nb *broker.NatsBroker) http.HandlerFunc {
 			return
 		}
 
-		rawEvent, err := io.ReadAll(r.Body)
+		var rawEvent event.RawEvent
+		if err := json.NewDecoder(r.Body).Decode(&rawEvent); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+
+		if !rawEvent.Valid() {
+			http.Error(w, "Invalid event", http.StatusBadRequest)
+			return
+		}
+
+		validRawEvent, err := json.Marshal(rawEvent)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
 
-		if !json.Valid(rawEvent) {
-			http.Error(w, "Invalid JSON", http.StatusBadRequest)
-			return
-		}
-
-		err = nb.SinkEvent(RawEventSubject, rawEvent)
-		if err != nil {
+		if err = nb.SinkEvent(RawEventSubject, validRawEvent); err != nil {
 			log.Printf("Error on sink event: %v", err)
 			return
 		}
 
-		_, err = w.Write([]byte("Event published to NATS"))
-		if err != nil {
+		if _, err = w.Write([]byte("Event published to NATS")); err != nil {
 			log.Println(err)
 			return
 		}

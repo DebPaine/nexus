@@ -1,7 +1,7 @@
 package broker
 
 import (
-	"errors"
+	"fmt"
 	"log"
 
 	"github.com/nats-io/nats.go"
@@ -14,8 +14,7 @@ type NatsBroker struct {
 func NewNatsBroker(url string) (*NatsBroker, error) {
 	nc, err := nats.Connect(url)
 	if err != nil {
-		log.Printf("Couldn't connect to NATS server, error: %v", err)
-		return nil, err
+		return nil, fmt.Errorf("could not connect to NATS: %v", err)
 	}
 
 	log.Println("Connected to NATS server")
@@ -32,14 +31,8 @@ func (nb *NatsBroker) Close() {
 
 func (nb *NatsBroker) SinkEvent(subject string, e []byte) error {
 	if !nb.Conn.IsConnected() {
-		return errors.New("NATS server is currently disconnected")
+		return fmt.Errorf("NATS broker is not connected")
 	}
 
-	err := nb.Conn.Publish(subject, e)
-	if err != nil {
-		log.Printf("Couldn't publish event, error: %v", err)
-		return err
-	}
-
-	return nil
+	return nb.Conn.Publish(subject, e)
 }

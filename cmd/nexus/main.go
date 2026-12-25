@@ -6,6 +6,7 @@ import (
 	"log"
 
 	"github.com/DebPaine/nexus/internal/broker"
+	"github.com/DebPaine/nexus/internal/enricher"
 	"github.com/DebPaine/nexus/internal/ingester"
 	"github.com/nats-io/nats.go"
 	"golang.org/x/sync/errgroup"
@@ -15,23 +16,23 @@ import (
 func main() {
 	g, ctx := errgroup.WithContext(context.Background())
 
-	natsBroker, err := broker.NewNatsBroker(nats.DefaultURL)
+	nb, err := broker.NewNatsBroker(nats.DefaultURL)
 	if err != nil {
 		log.Fatal(err)
 	}
-	defer natsBroker.Close()
+	defer nb.Close()
 
 	g.Go(func() error {
-		return ingester.StartIngester(ctx, natsBroker)
+		return ingester.StartIngester(ctx, nb)
 	})
 
-	//g.Go(func() error {
-	//	return enricher.StartEnricher(ctx)
-	//})
+	g.Go(func() error {
+		return enricher.StartEnricher(ctx, nb)
+	})
 
-	if err := g.Wait(); err != nil {
+	if err = g.Wait(); err != nil {
 		log.Fatal(err)
 	}
 
-	fmt.Println("Nexus started")
+	fmt.Println("Nexus shutting down")
 }
